@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калимаҳои чинӣ</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#f3f7f5);--ink:var(--tg-theme-text-color,#14231f);--soft:var(--tg-theme-hint-color,#5d726b);--card:var(--tg-theme-secondary-bg-color,#fff);--red:#c8362d;--ok:#1f8a5b;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:var(--tg-theme-bg-color,#101a17);--ink:var(--tg-theme-text-color,#e8f1ee);--soft:var(--tg-theme-hint-color,#93a9a1);--card:var(--tg-theme-secondary-bg-color,#1a2824)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:16px;text-align:center}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--soft);border-radius:8px;padding:12px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--red)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.tab[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.grid{position:relative;aspect-ratio:1;width:min(100%,300px);margin:12px auto;border:2px solid var(--red);background:var(--card);display:grid;place-items:center}
+.grid:before,.grid:after{content:"";position:absolute;border:0 dashed var(--red);opacity:.35}
+.grid:before{left:0;right:0;top:50%;border-top-width:1px}
+.grid:after{top:0;bottom:0;left:50%;border-left-width:1px}
+#hz{position:relative;z-index:1;font:88px/1 "Kaiti SC","KaiTi",serif}
+#info{min-height:58px}
+#py{font-size:22px;color:var(--red)}
+#opts{display:grid;gap:8px;margin:12px 0}
+#opts button.good{background:var(--ok);color:#fff}
+#opts button.bad{background:var(--red);color:#fff}
+small{color:var(--soft)}
+</style>
+</head>
+<body>
+<main>
+<div class="row">
+<button class="tab" id="t1" aria-pressed="true">Кортҳо</button>
+<button class="tab" id="t2" aria-pressed="false">Санҷиш</button>
+</div>
+<small id="stat"></small>
+<div class="grid"><span id="hz" lang="zh-CN"></span></div>
+<div id="info" aria-live="polite"><div id="py"></div><div id="tj"></div></div>
+<button id="say">Талаффузро шунавед</button>
+<div id="cards" class="row">
+<button id="no">Такрор мекунам</button>
+<button id="yes">Медонам</button>
+<button id="show" style="grid-column:1/-1">Ҷавобро нишон диҳед</button>
+</div>
+<div id="opts"></div>
+</main>
+<script>
+// Барои илова кардани калима: [ҳарфҳо, пинйин, тарҷума]
+const W=[
+["经验","jīngyàn","таҷриба"],["环境","huánjìng","муҳит"],["影响","yǐngxiǎng","таъсир"],
+["机会","jīhuì","имконият"],["习惯","xíguàn","одат"],["坚持","jiānchí","истодагарӣ кардан"],
+["提高","tígāo","баланд бардоштан"],["解决","jiějué","ҳал кардан"],["决定","juédìng","қарор додан"],
+["准备","zhǔnbèi","омода шудан"],["复习","fùxí","дарсро такрор кардан"],["翻译","fānyì","тарҷума кардан"],
+["流利","liúlì","равон (гуфтор)"],["丰富","fēngfù","бой, фаровон"],["熟悉","shúxī","хуб шинохтан"],
+["鼓励","gǔlì","рӯҳбаланд кардан"],["适应","shìyìng","мутобиқ шудан"],["交流","jiāoliú","муошират кардан"],
+["知识","zhīshi","дониш"],["责任","zérèn","масъулият"]];
+const $=id=>document.getElementById(id);
+const tg=window.Telegram&&window.Telegram.WebApp;
+if(tg){tg.ready();tg.expand()}
+let known=[];
+try{known=JSON.parse(localStorage.getItem("known"))||[]}catch(e){}
+let quiz=false,cur,score=0,total=0,timer;
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+function save(){try{localStorage.setItem("known",JSON.stringify(known))}catch(e){}}
+function reveal(){$("py").textContent=cur[1];$("tj").textContent=cur[2]}
+function next(){
+  clearTimeout(timer);
+  let pool=quiz?W:W.filter(w=>!known.includes(w[0]));
+  if(!pool.length){known=[];save();pool=W}
+  const others=pool.filter(w=>w!==cur);
+  cur=shuffle(others.length?others:pool)[0];
+  $("hz").textContent=cur[0];$("py").textContent="";$("tj").textContent="";
+  $("cards").style.display=quiz?"none":"grid";
+  $("opts").innerHTML="";
+  $("stat").textContent=quiz?`Ҷавобҳои дуруст: ${score} аз ${total}`:`Омӯхташуда: ${known.length} аз ${W.length}`;
+  if(!quiz)return;
+  const choices=shuffle([cur,...shuffle(W.filter(w=>w!==cur)).slice(0,3)]);
+  for(const c of choices){
+    const b=document.createElement("button");
+    b.textContent=c[2];
+    b.onclick=()=>{
+      total++;
+      if(c===cur){score++;b.className="good"}else{b.className="bad"}
+      for(const x of $("opts").children){x.disabled=true;if(x.textContent===cur[2])x.className="good"}
+      reveal();
+      $("stat").textContent=`Ҷавобҳои дуруст: ${score} аз ${total}`;
+      timer=setTimeout(next,1800);
+    };
+    $("opts").append(b);
+  }
+}
+function mode(q){quiz=q;$("t1").setAttribute("aria-pressed",!q);$("t2").setAttribute("aria-pressed",q);next()}
+$("t1").onclick=()=>mode(false);
+$("t2").onclick=()=>mode(true);
+$("show").onclick=reveal;
+$("yes").onclick=()=>{known.push(cur[0]);save();next()};
+$("no").onclick=next;
+if(!window.speechSynthesis)$("say").hidden=true;
+$("say").onclick=()=>{
+  const u=new SpeechSynthesisUtterance(cur[0]);u.lang="zh-CN";
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+};
+next();
+</script>
+</body>
+</html>
